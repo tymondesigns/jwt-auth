@@ -181,7 +181,7 @@ class Lcobucci extends Provider implements JWT
                     RegisteredClaims::NOT_BEFORE => $builder->canOnlyBeUsedAfter(DateTimeImmutable::createFromFormat('U', $value)),
                     RegisteredClaims::ISSUED_AT => $builder->issuedAt(DateTimeImmutable::createFromFormat('U', $value)),
                     RegisteredClaims::ISSUER => $builder->issuedBy($value),
-                    RegisteredClaims::AUDIENCE => $builder->permittedFor($value),
+                    RegisteredClaims::AUDIENCE => $builder->permittedFor(...array_values((array) $value)),
                     RegisteredClaims::SUBJECT => $builder->relatedTo($value),
                     default => $builder->withClaim($key, $value),
                 };

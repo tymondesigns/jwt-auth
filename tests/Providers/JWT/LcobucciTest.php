@@ -131,6 +131,16 @@ class LcobucciTest extends AbstractTestCase
     }
 
     /** @test */
+    public function it_can_encode_and_decode_a_token_with_multiple_audiences()
+    {
+        $provider = $this->getProvider(Str::random(64), Provider::ALGO_HS256);
+
+        $token = $provider->encode(['sub' => 1, 'aud' => ['first-audience', 'second-audience']]);
+
+        $this->assertEquals(['first-audience', 'second-audience'], $provider->decode($token)['aud']);
+    }
+
+    /** @test */
     public function it_can_encode_and_decode_a_token_using_an_asymmetric_ES256_key()
     {
         $payload = [
