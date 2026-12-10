@@ -16,6 +16,7 @@ use Mockery;
 use stdClass;
 use Tymon\JWTAuth\Contracts\Providers\Auth;
 use Tymon\JWTAuth\Exceptions\JWTException;
+use Tymon\JWTAuth\Exceptions\TokenBlacklistedException;
 use Tymon\JWTAuth\Exceptions\TokenInvalidException;
 use Tymon\JWTAuth\Factory;
 use Tymon\JWTAuth\Http\Parser\Parser;
@@ -337,5 +338,76 @@ class JWTAuthTest extends AbstractTestCase
         $this->manager->shouldReceive('decode')->once()->andReturn($payload);
 
         $this->assertSame($this->jwtAuth->setToken('foo.bar.baz')->getClaim('sub'), 1);
+    }
+
+    /** @test */
+    public function it_should_decode_the_token_only_once()
+    {
+        $payload = Mockery::mock(Payload::class);
+        $payload->shouldReceive('get')->once()->with('prv')->andReturn(null);
+
+        $this->manager->shouldReceive('decode')->once()->andReturn($payload);
+
+        $this->jwtAuth->setToken('foo.bar.baz');
+
+        $this->assertSame($payload, $this->jwtAuth->check(true));
+        $this->assertTrue($this->jwtAuth->checkSubjectModel(UserStub::class));
+        $this->assertSame($payload, $this->jwtAuth->payload());
+    }
+
+    /** @test */
+    public function it_should_decode_again_when_the_token_changes()
+    {
+        $this->manager->shouldReceive('decode')->twice()->andReturn(
+            $first = Mockery::mock(Payload::class),
+            $second = Mockery::mock(Payload::class)
+        );
+
+        $this->assertSame($first, $this->jwtAuth->setToken('foo.bar.baz')->payload());
+        $this->assertSame($second, $this->jwtAuth->setToken('baz.bar.foo')->payload());
+    }
+
+    /** @test */
+    public function it_should_decode_again_after_the_token_is_invalidated()
+    {
+        $this->manager->shouldReceive('decode')->once()->andReturn(Mockery::mock(Payload::class));
+        $this->manager->shouldReceive('invalidate')->once();
+        $this->manager->shouldReceive('decode')->once()->andThrow(new TokenBlacklistedException);
+
+        $this->jwtAuth->setToken('foo.bar.baz');
+
+        $this->assertTrue($this->jwtAuth->check());
+        $this->assertFalse($this->jwtAuth->invalidate()->check());
+    }
+
+    /** @test */
+    public function it_should_decode_again_after_the_token_is_refreshed()
+    {
+        $newToken = Mockery::mock(Token::class);
+        $newToken->shouldReceive('get')->once()->andReturn('baz.bar.foo');
+
+        $this->manager->shouldReceive('decode')->once()->andReturn(Mockery::mock(Payload::class));
+        $this->manager->shouldReceive('customClaims->refresh')->once()->andReturn($newToken);
+        $this->manager->shouldReceive('decode')->once()->andThrow(new TokenBlacklistedException);
+
+        $this->jwtAuth->setToken('foo.bar.baz');
+
+        $this->assertTrue($this->jwtAuth->check());
+        $this->jwtAuth->refresh();
+        $this->assertFalse($this->jwtAuth->check());
+    }
+
+    /** @test */
+    public function it_should_decode_again_after_calling_the_manager()
+    {
+        $this->manager->shouldReceive('decode')->once()->andReturn(Mockery::mock(Payload::class));
+        $this->manager->shouldReceive('setBlacklistEnabled')->once()->with(true)->andReturnSelf();
+        $this->manager->shouldReceive('decode')->once()->andThrow(new TokenBlacklistedException);
+
+        $this->jwtAuth->setToken('foo.bar.baz');
+
+        $this->assertTrue($this->jwtAuth->check());
+        $this->jwtAuth->setBlacklistEnabled(true);
+        $this->assertFalse($this->jwtAuth->check());
     }
 }
