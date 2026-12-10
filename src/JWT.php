@@ -44,6 +44,13 @@ class JWT
     protected $token;
 
     /**
+     * The decoded payload of the current token.
+     *
+     * @var \Tymon\JWTAuth\Payload|null
+     */
+    protected $payload;
+
+    /**
      * Lock the subject.
      *
      * @var bool
@@ -98,6 +105,8 @@ class JWT
     {
         $this->requireToken();
 
+        $this->payload = null;
+
         return $this->manager->customClaims($this->getCustomClaims())
                              ->refresh($this->token, $forceForever, $resetClaims)
                              ->get();
@@ -112,6 +121,8 @@ class JWT
     public function invalidate($forceForever = false)
     {
         $this->requireToken();
+
+        $this->payload = null;
 
         $this->manager->invalidate($this->token, $forceForever);
 
@@ -183,7 +194,8 @@ class JWT
     }
 
     /**
-     * Get the raw Payload instance.
+     * Get the raw Payload instance. The token is decoded once,
+     * then again whenever it changes or the manager is used.
      *
      * @return \Tymon\JWTAuth\Payload
      */
@@ -191,7 +203,7 @@ class JWT
     {
         $this->requireToken();
 
-        return $this->manager->decode($this->token);
+        return $this->payload ??= $this->manager->decode($this->token);
     }
 
     /**
@@ -289,6 +301,7 @@ class JWT
     public function setToken($token)
     {
         $this->token = $token instanceof Token ? $token : new Token($token);
+        $this->payload = null;
 
         return $this;
     }
@@ -397,6 +410,8 @@ class JWT
     public function __call($method, $parameters)
     {
         if (method_exists($this->manager, $method)) {
+            $this->payload = null;
+
             return call_user_func_array([$this->manager, $method], $parameters);
         }
 
